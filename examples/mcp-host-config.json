@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "service-tools": {
+      "command": "java",
+      "args": ["-jar", "/path/to/mcp-service-tools-0.1.0.jar"],
+      "env": {
+        "MCP_ALLOWED_SERVICES": "github,npm,cloudflare"
+      }
+    }
+  }
+}

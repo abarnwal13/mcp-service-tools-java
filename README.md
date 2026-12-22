@@ -48,13 +48,32 @@ Then speak MCP (JSON-RPC 2.0, one message per line) on stdin/stdout:
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_service_health","arguments":{"service":"github"}}}
 ```
 
+## Use it from an LLM host
+
+This server has no LLM inside. An MCP host (Claude Code, Cursor,
+or your own agent app) launches it, discovers its tools, and the
+model decides when to call them. Example host configuration:
+[`examples/mcp-host-config.json`](examples/mcp-host-config.json).
+
+Sample conversation (illustrative):
+
+> **You:** Are the services we depend on healthy?
+>
+> **Agent:** *(calls `list_services`, then `get_service_health`
+> for each)* GitHub and Cloudflare are operational. npm reports a
+> minor incident, so package installs may be slower than usual.
+> I have not changed anything — want me to keep watching npm?
+
+The model does the reasoning and the talking. This server only
+supplies scoped, read-only evidence.
+
 ## Roadmap
 
 - [ ] `get_recent_errors` — recent incidents from the status API
 - [ ] `summarize_incident` — evidence bundle + suggested next step,
       always flagged `requires_human_approval`
 - [ ] Proper JSON library instead of hand-rolled parsing
-- [ ] Example agent client configuration
+- [x] Example agent client configuration
 
 ## Limitations
 
