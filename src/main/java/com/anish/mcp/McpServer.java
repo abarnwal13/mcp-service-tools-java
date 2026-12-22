@@ -25,6 +25,7 @@ public final class McpServer {
 
     private final ServiceRegistry registry;
     private final HealthChecker checker;
+    private final IncidentChecker incidents = new IncidentChecker();
 
     public McpServer(ServiceRegistry registry, HealthChecker checker) {
         this.registry = registry;
@@ -60,6 +61,10 @@ public final class McpServer {
                         {"name":"list_services","description":"List services this server is allowed to inspect",\
                         "inputSchema":{"type":"object","properties":{}}},\
                         {"name":"get_service_health","description":"Live read-only health status of one allowed service",\
+                        "inputSchema":{"type":"object","properties":{"service":{"type":"string"}},"required":["service"]}},\
+                        {"name":"get_recent_errors","description":"Recent provider-reported incidents for one allowed service",\
+                        "inputSchema":{"type":"object","properties":{"service":{"type":"string"},"limit":{"type":"integer"}},"required":["service"]}},\
+                        {"name":"summarize_incident","description":"Evidence bundle for one service with suggested next step; always requires human approval",\
                         "inputSchema":{"type":"object","properties":{"service":{"type":"string"}},"required":["service"]}}]}""");
                 case "tools/call" -> callTool(id, request);
                 default -> error(id, -32601, "Method not found: " + method);
@@ -88,7 +93,53 @@ public final class McpServer {
                 return toolResult(id, "{\"error\":\"" + escape(e.getMessage()) + "\"}", true);
             }
         }
+        if ("get_recent_errors".equals(tool) || "summarize_incident".equals(tool)) {
+            String service = extract(SERVICE_ARG, request);
+            try {
+                ServiceRegistry.Service svc = registry.require(service);
+                if ("get_recent_errors".equals(tool)) {
+                    return toolResult(id, incidentsJson(svc, incidents.recent(svc, limitArg(request))), false);
+                }
+                return toolResult(id, summaryJson(svc), false);
+            } catch (IllegalArgumentException e) {
+                return toolResult(id, "{\"error\":\"" + escape(e.getMessage()) + "\"}", true);
+            }
+        }
         return toolResult(id, "{\"error\":\"Unknown tool: " + escape(String.valueOf(tool)) + "\"}", true);
+    }
+
+    private String incidentsJson(ServiceRegistry.Service svc,
+                                 java.util.List<IncidentChecker.Incident> list) {
+        StringBuilder sb = new StringBuilder("{\"service\":\"").append(svc.name())
+                .append("\",\"incidents\":[");
+        for (int i = 0; i < list.size(); i++) {
+            IncidentChecker.Incident in = list.get(i);
+            if (i > 0) sb.append(",");
+            sb.append("{\"name\":\"").append(escape(in.name()))
+              .append("\",\"impact\":\"").append(in.impact())
+              .append("\",\"status\":\"").append(in.status())
+              .append("\",\"created_at\":\"").append(in.createdAt()).append("\"}");
+        }
+        return sb.append("]}").toString();
+    }
+
+    private String summaryJson(ServiceRegistry.Service svc) throws Exception {
+        HealthChecker.Health h = checker.check(svc);
+        java.util.List<IncidentChecker.Incident> recent = incidents.recent(svc, 3);
+        boolean degraded = !"none".equals(h.indicator());
+        String next = degraded
+                ? "Escalate to the service owner with this evidence; consider pausing deploys that depend on " + svc.name()
+                : "No action needed; keep monitoring";
+        return "{\"service\":\"" + svc.name() + "\",\"indicator\":\"" + h.indicator()
+                + "\",\"description\":\"" + escape(h.description())
+                + "\",\"recent_incidents\":" + recent.size()
+                + ",\"suggested_next_step\":\"" + escape(next)
+                + "\",\"requires_human_approval\":" + degraded + "}";
+    }
+
+    private static int limitArg(String request) {
+        Matcher m = Pattern.compile("\"limit\"\\s*:\\s*(\\d+)").matcher(request);
+        return m.find() ? Integer.parseInt(m.group(1)) : 5;
     }
 
     private static String result(String id, String resultJson) {

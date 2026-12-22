@@ -24,12 +24,14 @@ The agent never talks to the APIs directly and never gets write
 access. This server is the only door, it checks scope on every call,
 and everything it returns is evidence for a human decision.
 
-## Tools (v0.1)
+## Tools
 
 | Tool | What it does |
 |---|---|
 | `list_services` | Lists services in the allowed scope |
 | `get_service_health` | Live status from the service's public status API |
+| `get_recent_errors` | Recent provider-reported incidents (name, impact, status, time) |
+| `summarize_incident` | Evidence bundle + suggested next step, flagged for human approval when degraded |
 
 Known services: `github`, `npm`, `cloudflare` (public Statuspage APIs).
 
@@ -69,9 +71,9 @@ supplies scoped, read-only evidence.
 
 ## Roadmap
 
-- [ ] `get_recent_errors` — recent incidents from the status API
-- [ ] `summarize_incident` — evidence bundle + suggested next step,
-      always flagged `requires_human_approval`
+- [x] `get_recent_errors` — recent incidents from the status API
+- [x] `summarize_incident` — evidence bundle + suggested next step,
+      flagged `requires_human_approval` when degraded
 - [ ] Proper JSON library instead of hand-rolled parsing
 - [x] Example agent client configuration
 
