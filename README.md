@@ -16,6 +16,42 @@ ideas behind that work — no employer code, no internal systems.
 3. **Human approval.** Evidence collection is automated; decisions
    and actions stay with a person. (Incident summary tool: planned.)
 
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph Agent["AI Agent"]
+        A["Needs evidence<br/>about a service"]
+    end
+    subgraph MCP["mcp-service-tools (this repo)"]
+        B["list_services<br/>get_service_health"]
+        C{"In allowed<br/>scope?"}
+        D["Refuse:<br/>out of scope"]
+    end
+    subgraph APIs["Public status APIs (read-only)"]
+        E["GitHub status"]
+        F["npm status"]
+        G["Cloudflare status"]
+    end
+    H["Human<br/>reviews evidence,<br/>decides action"]
+
+    A -->|"MCP tools/call<br/>(JSON-RPC over stdio)"| B
+    B --> C
+    C -->|"No"| D
+    C -->|"Yes"| E
+    C -->|"Yes"| F
+    C -->|"Yes"| G
+    E -->|"health + latency"| B
+    F -->|"health + latency"| B
+    G -->|"health + latency"| B
+    B -->|"evidence only,<br/>no changes made"| A
+    A --> H
+```
+
+The agent never talks to the APIs directly and never gets write
+access. This server is the only door, it checks scope on every call,
+and everything it returns is evidence for a human decision.
+
 ## Tools (v0.1)
 
 | Tool | What it does |
