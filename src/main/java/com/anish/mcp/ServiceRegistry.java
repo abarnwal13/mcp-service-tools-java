@@ -14,7 +14,11 @@ import java.util.Set;
  */
 public final class ServiceRegistry {
 
-    public record Service(String name, String statusUrl) {}
+    public record Service(String name, String statusUrl) {
+        public String incidentsUrl() {
+            return statusUrl.replace("/status.json", "/incidents.json");
+        }
+    }
 
     private static final Map<String, Service> KNOWN = new LinkedHashMap<>();
     static {
