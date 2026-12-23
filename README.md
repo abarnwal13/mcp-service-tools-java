@@ -14,7 +14,7 @@ ideas behind that work — no employer code, no internal systems.
    agent may inspect (`MCP_ALLOWED_SERVICES`). The agent cannot
    widen its own access.
 3. **Human approval.** Evidence collection is automated; decisions
-   and actions stay with a person. (Incident summary tool: planned.)
+   and actions stay with a person. 
 
 ## How it works
 
@@ -36,6 +36,8 @@ and everything it returns is evidence for a human decision.
 Known services: `github`, `npm`, `cloudflare` (public Statuspage APIs).
 
 ## Run
+
+Prerequisites: Java 21 and Maven 3.9+.
 
 ```bash
 mvn package
