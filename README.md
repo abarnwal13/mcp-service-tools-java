@@ -49,7 +49,7 @@ MCP_ALLOWED_SERVICES=github,npm,cloudflare java -jar target/mcp-service-tools-0.
 The server waits silently on stdin — that is expected. Paste one
 JSON message per line; each reply is one JSON line on stdout.
 
-Then speak MCP (JSON-RPC 2.0, one message per line) on stdin/stdout. Expected: initialize returns protocolVersion 2024-11-05, tools/list returns 4 read-only tools, health returns live status, and the unknown service is refused with "Service not in allowed scope" — that refusal proves scope enforcement:
+Then speak MCP (JSON-RPC 2.0, one message per line) on stdin/stdout. Expected: initialize returns protocolVersion 2024-11-05, tools/list returns 4 read-only tools, health returns live status, and the unknown service is refused as unknown — that refusal proves scope enforcement:
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize"}
