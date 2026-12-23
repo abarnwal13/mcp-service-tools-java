@@ -40,16 +40,22 @@ Known services: `github`, `npm`, `cloudflare` (public Statuspage APIs).
 Prerequisites: Java 21 and Maven 3.9+.
 
 ```bash
+git clone https://github.com/abarnwal13/mcp-service-tools-java.git
+cd mcp-service-tools-java
 mvn package
-MCP_ALLOWED_SERVICES=github,npm java -jar target/mcp-service-tools-0.1.0.jar
+MCP_ALLOWED_SERVICES=github,npm,cloudflare java -jar target/mcp-service-tools-0.1.0.jar
 ```
 
-Then speak MCP (JSON-RPC 2.0, one message per line) on stdin/stdout:
+The server waits silently on stdin — that is expected. Paste one
+JSON message per line; each reply is one JSON line on stdout.
+
+Then speak MCP (JSON-RPC 2.0, one message per line) on stdin/stdout. Expected: initialize returns protocolVersion 2024-11-05, tools/list returns 4 read-only tools, health returns live status, and the unknown service is refused with "Service not in allowed scope" — that refusal proves scope enforcement:
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize"}
 {"jsonrpc":"2.0","id":2,"method":"tools/list"}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_service_health","arguments":{"service":"github"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_service_health","arguments":{"service":"unknown-service"}}}
 ```
 
 ## Use it from an LLM host
