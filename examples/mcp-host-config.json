@@ -4,7 +4,8 @@
       "command": "java",
       "args": ["-jar", "/path/to/mcp-service-tools-0.1.0.jar"],
       "env": {
-        "MCP_ALLOWED_SERVICES": "github,npm,cloudflare"
+        "MCP_ALLOWED_SERVICES": "login,payments",
+        "MCP_RESTARTABLE_SERVICES": "login"
       }
     }
   }
