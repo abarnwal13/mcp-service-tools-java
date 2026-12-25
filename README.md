@@ -32,11 +32,32 @@ ideas behind that work — no employer code, no internal systems.
 
 ## How it works
 
-![Architecture: agent, MCP server with scope check, example services login/payments (simulated), human decision](docs/architecture.png)
+![Architecture: LLM talks only to the agent hub; agent calls the MCP server; Part 1 read-only login/payments investigation; Part 2 restart request, on-call alert, human approve/reject, audit log](docs/architecture.png)
 
-The agent never talks to the APIs directly and never gets write
-access. This server is the only door, it checks scope on every call,
-and everything it returns is evidence for a human decision.
+**Part 1 — read-only investigation.** The agent is the hub. It
+gets the tool list from this MCP server, hands tools + goal to
+the LLM, and the LLM chooses which read tools to use. The
+**agent** calls those tools through the MCP server, which
+checks scope on every call and returns health + error-log
+facts for the example services (`login`, `payments` — read
+allowed for both). The agent hands the records back to the
+LLM, and the LLM summarizes. The LLM talks **only to the
+agent** — there is no LLM → MCP arrow, and the LLM never
+notifies the human.
+
+**Part 2 — human approval gate.** When the LLM suggests a
+restart, the **agent** calls `restart_service`. That call
+restarts nothing; it only creates a request (restart requests
+allowed for `login` only — a `payments` restart request is
+refused before any alert). The MCP server saves the request
+with evidence it captured itself, then alerts the on-call
+human. The human opens the approval page outside the agent
+and approves or rejects: reject = nothing runs; approve =
+the agent executes the (simulated) restart once, and a
+second approve is refused. Requests expire in 15 minutes,
+and every decision is written to the audit log.
+
+Diagram icons: [Lucide](https://lucide.dev) (ISC License).
 
 ## Tools
 
