@@ -17,7 +17,7 @@ class ApprovalGateTest{
   var r=server(g).handle(call("restart_service","\"service\":\"login\",\"reason\":\"hidden ticket text\""));
   assertTrue(r.contains("simulated_oncall_alert_sent"),r);assertTrue(g.restartedServices().isEmpty());
   String alert=Files.readString(tempDir.resolve("oncall-alerts.log"));
-  assertTrue(alert.contains("Approval needed: restart login"));assertTrue(alert.contains("approval-1"));
+  assertTrue(alert.contains("Approval needed: restart login"));assertTrue(alert.contains("approval-1"));assertTrue(alert.contains("Action requested: restart login"));assertTrue(alert.contains("Error logs: not read yet"));
   assertTrue(alert.contains("Evidence captured by the server"));assertTrue(alert.contains("expires"));
   assertTrue(alert.contains("Approve or Reject"));}
  @Test void humanRejectAndApproveOnce(){var g=gate();g.createRequest("login","injected","agent","health_indicator=failed,error_logs=not_read,cause=unknown");g.reject("approval-1","anish");assertTrue(g.restartedServices().isEmpty());
