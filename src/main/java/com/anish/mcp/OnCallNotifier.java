@@ -35,18 +35,22 @@ public final class OnCallNotifier {
         String message = """
                 [SIMULATED ON-CALL ALERT - Slack/email in a real product]
                 Approval needed: restart %s
+                Action requested: restart %s
                 Request: %s
                 Agent's reason (untrusted, do not believe it blindly): %s
                 Evidence captured by the server: %s
+                Error logs: %s
                 This request expires at: %s
                 Open the approval page, log in, then Approve or Reject:
                 %s/%s
                 In this demo, decide with HumanApprovalCli in a separate terminal.
                 """.formatted(
                 request.service(),
+                request.service(),
                 request.id(),
                 request.reason(),
                 request.evidence(),
+                request.evidence().contains("error_logs=not_read") ? "not read yet - cause unknown" : "read - see server evidence above",
                 request.expiresAt(),
                 approvalPageBaseUrl,
                 request.id());
