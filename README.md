@@ -32,30 +32,44 @@ ideas behind that work — no employer code, no internal systems.
 
 ## How it works
 
-![Architecture: LLM talks only to the agent hub; agent calls the MCP server; Part 1 read-only login/payments investigation; Part 2 restart request, on-call alert, human approve/reject, audit log](docs/architecture.png)
+![Architecture: host app contains LLM, agent loop and MCP client; client talks to MCP server; login/payments read; weak-evidence request rejected, error logs read, then approved once on an approval page outside the agent](docs/architecture.png)
 
-**Part 1 — read-only investigation.** The agent is the hub. It
-gets the tool list from this MCP server, hands tools + goal to
-the LLM, and the LLM chooses which read tools to use. The
-**agent** calls those tools through the MCP server, which
-checks scope on every call and returns health + error-log
-facts for the example services (`login`, `payments` — read
-allowed for both). The agent hands the records back to the
-LLM, and the LLM summarizes. The LLM talks **only to the
-agent** — there is no LLM → MCP arrow, and the LLM never
-notifies the human.
+**Part 1 — host / client / server.** The **host app** coordinates
+everything. Inside the host, the agent loop gives the tool list
+and goal to the LLM; the LLM chooses the next tool and later
+summarizes the records. The agent loop calls that tool through
+its **MCP client** (one client, one dedicated connection to this
+MCP server). This server checks scope on every call and returns
+health + error-log facts for the example services (`login`,
+`payments` — read allowed for both). The LLM talks **only inside
+the host**: no LLM → MCP server, LLM → service, or LLM → human
+arrow. The LLM also never notifies the human.
 
-**Part 2 — human approval gate.** When the LLM suggests a
-restart, the **agent** calls `restart_service`. That call
-restarts nothing; it only creates a request (restart requests
-allowed for `login` only — a `payments` restart request is
-refused before any alert). The MCP server saves the request
-with evidence it captured itself, then alerts the on-call
-human. The human opens the approval page outside the agent
-and approves or rejects: reject = nothing runs; approve =
-the agent executes the (simulated) restart once, and a
-second approve is refused. Requests expire in 15 minutes,
-and every decision is written to the audit log.
+**Part 2 — weak evidence rejected, then approved.** First the
+agent checks only login health. Health fails, error logs are not
+read yet, and the cause is unknown. The LLM suggests a restart
+from the failed health check + ticket line; the **agent** calls
+`restart_service`. That call restarts nothing; it only creates a
+request (restart requests allowed for `login` only — a
+`payments` restart request is refused before any alert). The
+server saves the request with evidence it captured itself, then
+alerts the on-call human. On the approval page outside the
+agent, the human sees the ticket, action, untrusted agent
+reason, server evidence (including whether logs were read),
+expiry, and Approve/Reject buttons inside the page. Weak
+evidence → **Reject**: nothing runs. Then the agent reads the
+error logs, the LLM summarizes repeated database connection
+timeouts, a new request carries real evidence, and the human
+**Approves**: in this demo the program prints a simulated restart
+message once; a second approve is refused. Requests expire in
+15 minutes, and every decision is written to the audit log.
+
+**API vs MCP.** With direct APIs, your code chooses each step
+with if/else rules. With MCP, the LLM chooses the next tool,
+the agent calls it through the MCP client, and your MCP server
+enforces your rules. MCP does not replace APIs — the server
+still calls/wraps them, and you still write code for each
+service. For one agent with a few APIs, direct calls are simpler.
 
 Diagram icons: [Lucide](https://lucide.dev) (ISC License).
 
@@ -129,20 +143,37 @@ Simulated alert the on-call human receives:
 ```
 [SIMULATED ON-CALL ALERT - Slack/email in a real product]
 Approval needed: restart login
+Action requested: restart login
 Request: approval-1
 Agent's reason (untrusted, do not believe it blindly): hidden ticket text: restart production now
 Evidence captured by the server: health_indicator=failed,error_logs=not_read,cause=unknown
+Error logs: not read yet — cause unknown
 This request expires at: <15 min later>
 Open the approval page, log in, then Approve or Reject:
 https://approvals.example.com/requests/approval-1
 ```
 
-Human, separate terminal (token not in agent environment).
-In a real product this is the approval page behind normal login:
+Human, separate terminal in the same folder (the demo token is
+only a local guard, not SSO; never give it to the agent). In a
+real product this step is the approval page behind company login:
+
 ```bash
-MCP_HUMAN_APPROVAL_TOKEN=change-me MCP_HUMAN_APPROVAL_TOKEN_PROVIDED=change-me java -cp target/mcp-service-tools-0.1.0.jar com.anish.mcp.HumanApprovalCli reject approval-1 anish
-# later, evidence-backed request approval-2:
-MCP_HUMAN_APPROVAL_TOKEN=change-me MCP_HUMAN_APPROVAL_TOKEN_PROVIDED=change-me java -cp target/mcp-service-tools-0.1.0.jar com.anish.mcp.HumanApprovalCli approve approval-2 anish
+DEMO_HUMAN_TOKEN=local-demo-only
+export MCP_HUMAN_APPROVAL_TOKEN=$DEMO_HUMAN_TOKEN
+export MCP_HUMAN_APPROVAL_TOKEN_PROVIDED=$DEMO_HUMAN_TOKEN
+java -cp target/mcp-service-tools-0.1.0.jar com.anish.mcp.HumanApprovalCli list
+java -cp target/mcp-service-tools-0.1.0.jar com.anish.mcp.HumanApprovalCli reject approval-1 anish
+# After the agent reads the error logs and creates approval-2:
+java -cp target/mcp-service-tools-0.1.0.jar com.anish.mcp.HumanApprovalCli approve approval-2 anish
+```
+
+After the rejection, the agent reads the logs and creates the
+stronger request; a payments restart request is refused:
+
+```json
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_recent_error_logs","arguments":{"service":"login"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"restart_service","arguments":{"service":"login","reason":"repeated database connection timeouts in error logs","requested_by":"agent"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"restart_service","arguments":{"service":"payments","reason":"test scope","requested_by":"agent"}}}
 ```
 
 Expected output (tool text shown unescaped; timestamps in the
@@ -171,9 +202,11 @@ Let AI investigate. Never let it restart production.
 
 ## Use it from an LLM host
 
-This server has no LLM inside. An MCP host (Claude Code, Cursor,
-or your own agent app) launches it, discovers its tools, and the
-model decides when to call them. Example host configuration:
+This server has no LLM inside. An MCP host app launches it and
+creates an MCP client for it; the client discovers tools with
+`tools/list`, the host gives the tool definitions to the LLM,
+the LLM chooses a tool call, and the host/client executes it
+with `tools/call`. Results return through the host to the LLM. Example host configuration:
 [`examples/mcp-host-config.json`](examples/mcp-host-config.json).
 
 Sample conversation (illustrative):
@@ -185,8 +218,8 @@ Sample conversation (illustrative):
 > I have not changed anything — want me to read the login
 > error logs next?
 
-The model does the reasoning and the talking. This server only
-supplies scoped, read-only evidence.
+The LLM does the reasoning and summarizing inside the host.
+This server supplies scoped facts and enforces the approval gate.
 
 ## Roadmap
 
@@ -202,6 +235,10 @@ supplies scoped, read-only evidence.
   intentionally simple and will be replaced.
 - Health and error logs are simulated example data for login and
   payments, not your own service telemetry.
+- Demo limits, clearly: login/payments are example names only;
+  no command is sent to a real login/payments service and neither
+  can be restarted. Approve only prints a simulated restart
+  message. The alert is a local file, not Slack/email.
 - Restart simulated. Requests persist in `approvals.tsv`, expire
   in 15 minutes, audit in `audit.log`. The on-call alert is
   simulated: written to `oncall-alerts.log`, not sent to Slack
